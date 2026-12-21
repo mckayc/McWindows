@@ -99,11 +99,11 @@ if (-not $SkipTestFiles) {
     & $py -m pip install --upgrade gdown
     if ($LASTEXITCODE -ne 0) { Write-Host "pip install gdown failed, see error above." -ForegroundColor Red }
     New-Item -ItemType Directory -Force -Path $TestFilesPath | Out-Null
-    & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+    & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok $py -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath
     $fileCount = (Get-ChildItem -Path $TestFilesPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
     if ($fileCount -eq 0) {
         Write-Host "First download attempt got 0 files, retrying once..." -ForegroundColor Yellow
-        & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+        & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok $py -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath
     }
     $fileCount = (Get-ChildItem -Path $TestFilesPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
     Write-Host "Test files on disk: $fileCount files in $TestFilesPath" -ForegroundColor Cyan
