@@ -60,6 +60,9 @@ $packages = @(
     @{ Id = "Unigine.HeavenBenchmark";          Name = "Heaven Benchmark" },
     @{ Id = "Unigine.SuperpositionBenchmark";   Name = "Superposition Benchmark" },
     @{ Id = "PrimateLabs.Geekbench.6";          Name = "Geekbench 6" },
+    @{ Id = "PrimateLabs.Geekbench.7";          Name = "Geekbench 7" },
+    # Local AI chat (Amuse is image/video only, no chat)
+    @{ Id = "UnslothAI.Unsloth";                Name = "Unsloth" },
     # Games
     @{ Id = "Valve.Steam";                      Name = "Steam" },
     @{ Id = "EpicGames.EpicGamesLauncher";      Name = "Epic Games Launcher" },
