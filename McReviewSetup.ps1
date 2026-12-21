@@ -81,7 +81,13 @@ foreach ($pkg in $packages) {
 }
 
 # --- Amuse AI (optional, not in winget) --------------------------------------
-if (-not $SkipAmuse) {
+$amuseInstalled = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*","HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -match "Amuse" }
+if (-not $SkipAmuse -and $amuseInstalled) {
+    Write-Host "`nAmuse AI already installed, skipping." -ForegroundColor Cyan
+    $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "OK (already installed)" }
+}
+elseif (-not $SkipAmuse) {
     Write-Host "`nInstalling Amuse AI from GitHub releases..." -ForegroundColor Cyan
     try {
         $release = Invoke-RestMethod "https://api.github.com/repos/saddam213/AmuseAI/releases/latest"
@@ -109,9 +115,16 @@ if (-not $SkipTestFiles) {
     }
     $py = "py"
     Write-Host "Using $py for the test file download..." -ForegroundColor Cyan
+    & $py -m ensurepip --upgrade
     & $py -m pip install --upgrade gdown
+    if ($LASTEXITCODE -ne 0) { Write-Host "pip install gdown failed, see error above." -ForegroundColor Red }
     New-Item -ItemType Directory -Force -Path $TestFilesPath | Out-Null
-    & $py -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+    & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+    $fileCount = (Get-ChildItem -Path $TestFilesPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+    if ($fileCount -eq 0) {
+        Write-Host "First download attempt got 0 files, retrying once..." -ForegroundColor Yellow
+        & $py -m gdown "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+    }
     $fileCount = (Get-ChildItem -Path $TestFilesPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
     Write-Host "Test files on disk: $fileCount files in $TestFilesPath" -ForegroundColor Cyan
     $results += [pscustomobject]@{ Program = "Computer Test Files"; Status = if ($fileCount -gt 0) { "OK ($fileCount files)" } else { "FAILED, 0 files. Check gdown output above" } }
