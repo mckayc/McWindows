@@ -40,7 +40,8 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     Write-Host "winget not found. Install 'App Installer' from the Microsoft Store, then re-run." -ForegroundColor Yellow
     return
 }
-winget source update | Out-Null
+# Note: no 'winget source update' here. The msstore source often fails on
+# fresh units and can hang the script. All packages below use --source winget.
 
 # --- Software ----------------------------------------------------------------
 # Test-file programs match the Computer Test Files folder:
@@ -69,7 +70,7 @@ $packages = @(
 $results = @()
 foreach ($pkg in $packages) {
     Write-Host "`nInstalling $($pkg.Name) ($($pkg.Id))..." -ForegroundColor Cyan
-    winget install --id $pkg.Id -e --silent --accept-package-agreements --accept-source-agreements
+    winget install --id $pkg.Id -e --source winget --silent --accept-package-agreements --accept-source-agreements
     # winget exit code -1978335189 means already installed / no upgrade available
     $ok = ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq -1978335189)
     $results += [pscustomobject]@{ Program = $pkg.Name; Status = if ($ok) { "OK" } else { "Check (exit $LASTEXITCODE)" } }
@@ -95,7 +96,7 @@ if (-not $SkipTestFiles) {
     Write-Host "`nDownloading Computer Test Files to $TestFilesPath ..." -ForegroundColor Cyan
     # gdown handles public Drive folders and exports Google Sheets to .xlsx
     if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        winget install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements
+        winget install --id Python.Python.3.12 -e --source winget --silent --accept-package-agreements --accept-source-agreements
         $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
     }
     python -m pip install --quiet --upgrade gdown
