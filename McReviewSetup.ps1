@@ -11,7 +11,7 @@
 
   Options (download first, then run with switches):
     .\McReviewSetup.ps1 -SkipTestFiles   Only install software
-    .\McReviewSetup.ps1 -IncludeAmuse    Also install Amuse AI (not in winget)
+    .\McReviewSetup.ps1 -SkipAmuse       Skip Amuse AI (installed by default, not in winget)
     .\McReviewSetup.ps1 -TestFilesPath "D:\Computer Test Files"
 
 .NOTES
@@ -20,7 +20,7 @@
 #>
 param(
     [switch]$SkipTestFiles,
-    [switch]$IncludeAmuse,
+    [switch]$SkipAmuse,
     [string]$TestFilesPath = "$env:USERPROFILE\Desktop\Computer Test Files"
 )
 
@@ -81,7 +81,7 @@ foreach ($pkg in $packages) {
 }
 
 # --- Amuse AI (optional, not in winget) --------------------------------------
-if ($IncludeAmuse) {
+if (-not $SkipAmuse) {
     Write-Host "`nInstalling Amuse AI from GitHub releases..." -ForegroundColor Cyan
     try {
         $release = Invoke-RestMethod "https://api.github.com/repos/saddam213/AmuseAI/releases/latest"
@@ -99,14 +99,18 @@ if ($IncludeAmuse) {
 if (-not $SkipTestFiles) {
     Write-Host "`nDownloading Computer Test Files to $TestFilesPath ..." -ForegroundColor Cyan
     # gdown handles public Drive folders and exports Google Sheets to .xlsx
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command py -ErrorAction SilentlyContinue) -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
         winget install --id Python.Python.3.12 -e --source winget --silent --accept-package-agreements --accept-source-agreements
         $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
     }
-    python -m pip install --quiet --upgrade gdown
+    $py = if (Get-Command py -ErrorAction SilentlyContinue) { "py" } else { "python" }
+    Write-Host "Using $py for the test file download..." -ForegroundColor Cyan
+    & $py -m pip install --upgrade gdown
     New-Item -ItemType Directory -Force -Path $TestFilesPath | Out-Null
-    python -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath
-    $results += [pscustomobject]@{ Program = "Computer Test Files"; Status = if ($LASTEXITCODE -eq 0) { "OK" } else { "Check download" } }
+    & $py -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath --remaining-ok
+    $fileCount = (Get-ChildItem -Path $TestFilesPath -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+    Write-Host "Test files on disk: $fileCount files in $TestFilesPath" -ForegroundColor Cyan
+    $results += [pscustomobject]@{ Program = "Computer Test Files"; Status = if ($fileCount -gt 0) { "OK ($fileCount files)" } else { "FAILED, 0 files. Check gdown output above" } }
 }
 
 # --- Filming-friendly settings -----------------------------------------------
