@@ -1,0 +1,119 @@
+<#
+.SYNOPSIS
+  McKay's Mini PC review setup. Installs the test software with winget,
+  downloads the Computer Test Files from Google Drive, and sets the PC
+  up for filming benchmarks.
+
+.INSTRUCTIONS
+  Open PowerShell as Administrator and paste this one line:
+
+  irm https://raw.githubusercontent.com/mckayc/McWindows/master/McReviewSetup.ps1 | iex
+
+  Options (download first, then run with switches):
+    .\McReviewSetup.ps1 -SkipTestFiles   Only install software
+    .\McReviewSetup.ps1 -IncludeAmuse    Also install Amuse AI (not in winget)
+    .\McReviewSetup.ps1 -TestFilesPath "D:\Computer Test Files"
+
+.NOTES
+  Safe to re-run. Already-installed programs are skipped by winget.
+  A reboot may be needed after Steam, Epic, or driver-related installs.
+#>
+param(
+    [switch]$SkipTestFiles,
+    [switch]$IncludeAmuse,
+    [string]$TestFilesPath = "$env:USERPROFILE\Desktop\Computer Test Files"
+)
+
+$ErrorActionPreference = "Continue"
+$DriveFolderId = "1OgkA_MCgOXbieK-RGZZuMAAwN7YLb3_B"
+
+# --- Admin check -------------------------------------------------------------
+$identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = New-Object Security.Principal.WindowsPrincipal($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host "Please run PowerShell as Administrator, then paste the one-liner again." -ForegroundColor Yellow
+    return
+}
+
+# --- Winget check ------------------------------------------------------------
+if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Host "winget not found. Install 'App Installer' from the Microsoft Store, then re-run." -ForegroundColor Yellow
+    return
+}
+winget source update | Out-Null
+
+# --- Software ----------------------------------------------------------------
+# Test-file programs match the Computer Test Files folder:
+# Cura, LibreOffice (spreadsheets), Inkscape, GIMP, darktable, Blender, Krita.
+$packages = @(
+    @{ Id = "Google.Chrome";                    Name = "Google Chrome" },
+    @{ Id = "Ultimaker.Cura";                   Name = "UltiMaker Cura" },
+    @{ Id = "TheDocumentFoundation.LibreOffice";Name = "LibreOffice" },
+    @{ Id = "Inkscape.Inkscape";                Name = "Inkscape" },
+    @{ Id = "GIMP.GIMP";                        Name = "GIMP" },
+    @{ Id = "darktable.darktable";              Name = "darktable" },
+    @{ Id = "BlenderFoundation.Blender";        Name = "Blender" },
+    @{ Id = "KDE.Krita";                        Name = "Krita" },
+    # Benchmarks
+    @{ Id = "Unigine.HeavenBenchmark";          Name = "Heaven Benchmark" },
+    @{ Id = "Unigine.SuperpositionBenchmark";   Name = "Superposition Benchmark" },
+    @{ Id = "PrimateLabs.Geekbench.6";          Name = "Geekbench 6" },
+    # Games
+    @{ Id = "Valve.Steam";                      Name = "Steam" },
+    @{ Id = "EpicGames.EpicGamesLauncher";      Name = "Epic Games Launcher" },
+    # Utilities used during filming
+    @{ Id = "7zip.7zip";                        Name = "7-Zip" },
+    @{ Id = "REALiX.HWiNFO";                    Name = "HWiNFO" }
+)
+
+$results = @()
+foreach ($pkg in $packages) {
+    Write-Host "`nInstalling $($pkg.Name) ($($pkg.Id))..." -ForegroundColor Cyan
+    winget install --id $pkg.Id -e --silent --accept-package-agreements --accept-source-agreements
+    # winget exit code -1978335189 means already installed / no upgrade available
+    $ok = ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq -1978335189)
+    $results += [pscustomobject]@{ Program = $pkg.Name; Status = if ($ok) { "OK" } else { "Check (exit $LASTEXITCODE)" } }
+}
+
+# --- Amuse AI (optional, not in winget) --------------------------------------
+if ($IncludeAmuse) {
+    Write-Host "`nInstalling Amuse AI from GitHub releases..." -ForegroundColor Cyan
+    try {
+        $release = Invoke-RestMethod "https://api.github.com/repos/saddam213/AmuseAI/releases/latest"
+        $asset = $release.assets | Where-Object { $_.name -match '\.exe$' } | Select-Object -First 1
+        $installer = Join-Path $env:TEMP $asset.name
+        Invoke-WebRequest $asset.browser_download_url -OutFile $installer
+        Start-Process $installer -Wait
+        $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "OK" }
+    } catch {
+        $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "Failed: $($_.Exception.Message)" }
+    }
+}
+
+# --- Computer Test Files from Google Drive -----------------------------------
+if (-not $SkipTestFiles) {
+    Write-Host "`nDownloading Computer Test Files to $TestFilesPath ..." -ForegroundColor Cyan
+    # gdown handles public Drive folders and exports Google Sheets to .xlsx
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+        winget install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements
+        $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+    }
+    python -m pip install --quiet --upgrade gdown
+    New-Item -ItemType Directory -Force -Path $TestFilesPath | Out-Null
+    python -m gdown --folder "https://drive.google.com/drive/folders/$DriveFolderId" -O $TestFilesPath
+    $results += [pscustomobject]@{ Program = "Computer Test Files"; Status = if ($LASTEXITCODE -eq 0) { "OK" } else { "Check download" } }
+}
+
+# --- Filming-friendly settings -----------------------------------------------
+Write-Host "`nSetting High performance power plan and disabling screen sleep..." -ForegroundColor Cyan
+powercfg /setactive SCHEME_MIN | Out-Null          # High performance
+powercfg /change monitor-timeout-ac 0 | Out-Null  # Screen never sleeps on AC
+powercfg /change standby-timeout-ac 0 | Out-Null  # PC never sleeps on AC
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\Desktop\Review Results" | Out-Null
+
+# --- Summary -----------------------------------------------------------------
+Write-Host "`n=== Done ===" -ForegroundColor Green
+$results | Format-Table -AutoSize
+Write-Host "Test files: $TestFilesPath"
+Write-Host "Results folder: $env:USERPROFILE\Desktop\Review Results"
+Write-Host "Reboot once before benchmarking so Steam, Epic, and drivers settle."
