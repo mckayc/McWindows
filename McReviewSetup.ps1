@@ -87,7 +87,9 @@ if (-not $SkipAmuse) {
         $release = Invoke-RestMethod "https://api.github.com/repos/saddam213/AmuseAI/releases/latest"
         $asset = $release.assets | Where-Object { $_.name -match '\.exe$' } | Select-Object -First 1
         $installer = Join-Path $env:TEMP $asset.name
-        Invoke-WebRequest $asset.browser_download_url -OutFile $installer
+        Write-Host "Downloading Amuse ($([math]::Round($asset.size/1MB)) MB), this can take a few minutes..." -ForegroundColor Cyan
+        curl.exe -L --progress-bar $asset.browser_download_url -o $installer
+        Write-Host "Amuse installer downloaded. If a setup window appears, click through it. This step waits for it to finish." -ForegroundColor Yellow
         Start-Process $installer -Wait
         $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "OK" }
     } catch {
@@ -121,6 +123,31 @@ powercfg /setactive SCHEME_MIN | Out-Null          # High performance
 powercfg /change monitor-timeout-ac 0 | Out-Null  # Screen never sleeps on AC
 powercfg /change standby-timeout-ac 0 | Out-Null  # PC never sleeps on AC
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\Desktop\Review Results" | Out-Null
+
+
+# --- Chrome tab test bookmarks ----------------------------------------------
+# Managed bookmarks policy: creates a "Tab Test" folder in Chrome.
+# Right-click the folder, "Open all", to time how fast the unit opens tabs.
+Write-Host "`nAdding Chrome Tab Test bookmarks folder..." -ForegroundColor Cyan
+$tabTest = @(
+    @{ name = "YouTube";        url = "https://www.youtube.com" },
+    @{ name = "Twitch";         url = "https://www.twitch.tv" },
+    @{ name = "Netflix";        url = "https://www.netflix.com" },
+    @{ name = "Google Maps";    url = "https://maps.google.com" },
+    @{ name = "Amazon";         url = "https://www.amazon.com" },
+    @{ name = "Reddit";         url = "https://www.reddit.com" },
+    @{ name = "Wikipedia";      url = "https://en.wikipedia.org/wiki/Main_Page" },
+    @{ name = "GitHub";         url = "https://github.com" },
+    @{ name = "Speedtest";      url = "https://www.speedtest.net" },
+    @{ name = "WebGL Aquarium"; url = "https://webglsamples.org/aquarium/aquarium.html" },
+    @{ name = "Google Earth";   url = "https://earth.google.com/web/" },
+    @{ name = "Canva";          url = "https://www.canva.com" }
+)
+$managed = @(@{ toplevel_name = "Tab Test" }) + $tabTest
+$policyPath = "HKLM:\SOFTWARE\Policies\Google\Chrome"
+New-Item -Path $policyPath -Force | Out-Null
+New-ItemProperty -Path $policyPath -Name "ManagedBookmarks" -Value ($managed | ConvertTo-Json -Compress) -PropertyType String -Force | Out-Null
+$results += [pscustomobject]@{ Program = "Chrome Tab Test bookmarks"; Status = "OK (restart Chrome to see folder)" }
 
 # --- Summary -----------------------------------------------------------------
 Write-Host "`n=== Done ===" -ForegroundColor Green
