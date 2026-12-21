@@ -40,8 +40,9 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     Write-Host "winget not found. Install 'App Installer' from the Microsoft Store, then re-run." -ForegroundColor Yellow
     return
 }
-# Note: no 'winget source update' here. The msstore source often fails on
-# fresh units and can hang the script. All packages below use --source winget.
+# The msstore source often fails on fresh units (certificate error 0x8a15005e)
+# and blocks installs. Remove it and pin every install to --source winget.
+winget source remove msstore 2>$null | Out-Null
 
 # --- Software ----------------------------------------------------------------
 # Test-file programs match the Computer Test Files folder:
