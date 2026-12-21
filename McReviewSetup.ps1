@@ -83,6 +83,21 @@ foreach ($pkg in $packages) {
 # --- Amuse AI (optional, not in winget) --------------------------------------
 $amuseInstalled = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*","HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName -match "Amuse" }
+if (-not $amuseInstalled) {
+    # Amuse may not register an uninstall entry. Check common install spots,
+    # Start Menu shortcuts, a running process, and our own marker file.
+    $amusePaths = @(
+        "$env:ProgramFiles\Amuse*", "${env:ProgramFiles(x86)}\Amuse*",
+        "$env:LOCALAPPDATA\Programs\Amuse*", "$env:LOCALAPPDATA\Amuse*",
+        "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*Amuse*",
+        "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\*Amuse*",
+        "$env:USERPROFILE\Desktop\Review Results\.amuse-installed"
+    )
+    foreach ($path in $amusePaths) {
+        if (Get-Item $path -ErrorAction SilentlyContinue) { $amuseInstalled = $true; break }
+    }
+    if (-not $amuseInstalled -and (Get-Process -Name "*Amuse*" -ErrorAction SilentlyContinue)) { $amuseInstalled = $true }
+}
 if (-not $SkipAmuse -and $amuseInstalled) {
     Write-Host "`nAmuse AI already installed, skipping." -ForegroundColor Cyan
     $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "OK (already installed)" }
@@ -97,6 +112,8 @@ elseif (-not $SkipAmuse) {
         curl.exe -L --progress-bar $asset.browser_download_url -o $installer
         Write-Host "Amuse installer downloaded. If a setup window appears, click through it. This step waits for it to finish." -ForegroundColor Yellow
         Start-Process $installer -Wait
+        New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\Desktop\Review Results" | Out-Null
+        New-Item -ItemType File -Force -Path "$env:USERPROFILE\Desktop\Review Results\.amuse-installed" | Out-Null
         $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "OK" }
     } catch {
         $results += [pscustomobject]@{ Program = "Amuse AI"; Status = "Failed: $($_.Exception.Message)" }
