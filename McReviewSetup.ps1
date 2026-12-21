@@ -99,11 +99,13 @@ if (-not $SkipAmuse) {
 if (-not $SkipTestFiles) {
     Write-Host "`nDownloading Computer Test Files to $TestFilesPath ..." -ForegroundColor Cyan
     # gdown handles public Drive folders and exports Google Sheets to .xlsx
-    if (-not (Get-Command py -ErrorAction SilentlyContinue) -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
+    # Only trust the py launcher. The python command on a fresh unit is usually
+    # the Microsoft Store stub, which exists but does nothing.
+    if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
         winget install --id Python.Python.3.12 -e --source winget --silent --accept-package-agreements --accept-source-agreements
         $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
     }
-    $py = if (Get-Command py -ErrorAction SilentlyContinue) { "py" } else { "python" }
+    $py = "py"
     Write-Host "Using $py for the test file download..." -ForegroundColor Cyan
     & $py -m pip install --upgrade gdown
     New-Item -ItemType Directory -Force -Path $TestFilesPath | Out-Null
